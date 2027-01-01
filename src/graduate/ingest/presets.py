@@ -10,6 +10,7 @@ from graduate.core import Outcome, Session, Termination, Usage
 from graduate.ingest.converters import spans as sp
 from graduate.ingest.converters.common import tool_schemas
 from graduate.ingest.converters.hermes import convert_sharegpt
+from graduate.ingest.converters.langsmith import group, langsmith
 from graduate.ingest.converters.openai_chat import convert_messages
 
 Preset = Callable[[dict[str, Any], str], Session | list[Session]]
@@ -273,4 +274,8 @@ PRESETS: dict[str, Preset] = {
     "openai": openai,
     "otel-genai": otel_genai,
     "mlflow": mlflow,
+    "langsmith": langsmith,
 }
+
+# presets whose conversations span several records: how to gather them first
+GROUPERS = {"langsmith": group}

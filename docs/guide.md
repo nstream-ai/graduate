@@ -52,12 +52,51 @@ experiments: on a local server, with `--preset tau2` traces.
 | `openai` (default) | one conversation per line: `messages` (OpenAI chat format, `tool_calls` or legacy `function_call`), optional `tools` |
 | `otel-genai` | OpenTelemetry GenAI spans, one trace per record (an OTLP JSON export, a span tree, or a row with a `spans` list): Google ADK (also its legacy `call_llm` spans), Cloud Trace, Langfuse, Phoenix and Datadog exports. One conversation per agent (`gen_ai.agent.name`); the session is `gen_ai.conversation.id` |
 | `mlflow` | MLflow traces (`info` + `data.spans`, e.g. a Databricks export): the last `CHAT_MODEL` span of each trace; the inputs may be OpenAI chat, OTel parts or Gemini `contents`; the session is `request.metadata.session_id`, else the trace id |
+| `langsmith` | LangSmith run exports, one run per line ([how to export](#langsmith)) |
 | `hermes` | ShareGPT-style `conversations` with `<tool_call>` blocks (Hermes function calling) |
 | `toucan` | rows of the Toucan tool-agent dataset |
 | `nemotron` | rows of the Nemotron-Agentic dataset |
 | `nemotron-swe` | Nemotron software-engineering trajectories (first 100 steps) |
 | `swe-rebench` | SWE-rebench OpenHands trajectories |
 | `tau2` | τ²-bench simulation results; add the agent's system prompt and tool definitions to each simulation (`system`, `tools`) when you export them |
+
+### LangSmith
+
+Export the model runs of a project with the LangSmith SDK (`pip install langsmith`, with
+`LANGSMITH_API_KEY` set):
+
+```python
+from langsmith import Client
+
+with open("runs.jsonl", "w") as f:
+    for run in Client().list_runs(project_name="my-project", run_type="llm"):
+        f.write(run.model_dump_json() + "\n")
+```
+
+Then pass `runs.jsonl --preset langsmith`. Runs with the same `thread_id` or `session_id` in
+their metadata form one conversation; without one, each trace is a conversation. A LangGraph app
+gives one conversation per node.
+
+## Check the context: `graduate check-context`
+
+A certificate holds for traffic like the traces it was made from. `certify` writes
+`context.json` to its `--out` folder: hashes of the system prompt's lines and of the tool
+definitions, the skills used and the input length. It holds no prompt text.
+
+```bash
+graduate check-context new_traces.jsonl --certified report/context.json
+```
+
+It exits with status 1 when something differs, so a scheduled job can run it. ISO dates, times
+and ids in the prompt are ignored. Skills are seen only when the tool that loads them has
+"skill" in its name.
+
+If you ran the candidate in your own agent on the same conversations, compare the two call by
+call (conversation ids must match):
+
+```bash
+graduate check-context reference.jsonl --against candidate.jsonl
+```
 
 ## What it certifies
 

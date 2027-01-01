@@ -46,6 +46,7 @@ from graduate.certify.causes import (
     first_difference,
     redact,
 )
+from graduate.certify.context import aligned, differences, fingerprint
 from graduate.core import ToolCall, action_of, agree, is_valid, routing_slice
 from graduate.core.canonical import stable_hash
 from graduate.core.dedup import dedupe_sessions, near_duplicate_sessions
@@ -839,6 +840,50 @@ reference noise" = the reference disagrees with itself on the slice at or above 
 """
 
 
+def record_context(sessions: list[Any], path: Path) -> None:
+    """Keep what the certified calls were given, and say so if an earlier run saw otherwise."""
+    new = fingerprint(sessions)
+    if path.exists():
+        try:
+            changed = differences(json.loads(path.read_text()), new)
+        except (ValueError, KeyError):  # an unreadable or older file is simply replaced
+            changed = []
+        if changed:
+            print("context differs from the previous run in this folder:", file=sys.stderr)
+            print("".join(f"  {c}\n" for c in changed), end="", file=sys.stderr)
+    path.write_text(json.dumps(new, indent=1))
+
+
+def check_context(args: Any) -> None:
+    try:
+        sessions = list(ingest(args.traces, args.preset))
+        if args.against:
+            n = aligned(sessions, ingest(args.against, args.preset))
+        else:
+            certified = json.loads(Path(args.certified).read_text())
+            found = differences(certified, fingerprint(sessions))
+    except FileNotFoundError as e:
+        _fail(f"no such file: {e.filename}")
+    except (KeyError, TypeError, ValueError) as e:
+        _fail(f"could not read the input ({type(e).__name__}: {e})")
+    if args.against:
+        if not n["matched"]:
+            _fail("no calls in common: the two files need the same conversation ids")
+        print(f"{n['matched']:,} calls in both files")
+        for k in ("system prompt", "tools", "history"):
+            print(f"  different {k}: {n[k]:,}")
+        if any(n[k] for k in ("system prompt", "tools", "history")):
+            sys.exit(1)
+        return
+    if not sessions:
+        _fail(f"no conversations found in {args.traces}")
+    if found:
+        print("the certificate may not cover this traffic:")
+        print("\n".join(f"  {c}" for c in found))
+        sys.exit(1)
+    print("no context differences found")
+
+
 def _version() -> str:
     try:
         return version("graduate")
@@ -1011,7 +1056,22 @@ def main(argv: list[str] | None = None) -> None:
     m.add_argument("--outcome", choices=["reward", "db"], default="reward",
                    help="tau2 results: full reward or database end state")  # fmt: skip
     m.add_argument("--out", default="graduate-compare")
+    x = sub.add_parser(
+        "check-context",
+        help="were these calls given the same context as the certified ones?",
+        description="Exits 1 when something differs.",
+    )
+    x.add_argument("traces", help="the newer traces, or the reference's with --against")
+    x.add_argument("--preset", default="openai", choices=sorted(PRESETS))
+    other = x.add_mutually_exclusive_group(required=True)
+    other.add_argument("--certified", help="context.json written by certify")
+    other.add_argument(
+        "--against", help="the candidate's traces of the same conversations, compared call by call"
+    )
     args = ap.parse_args(argv)
+    if args.cmd == "check-context":
+        check_context(args)
+        return
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     if args.cmd == "claim-b":
@@ -1048,6 +1108,7 @@ def main(argv: list[str] | None = None) -> None:
     print(f"{len(rows):,} reference calls (left out: {left})", file=sys.stderr)
     if not rows:
         _fail(f"no reference calls found in {args.traces} with --preset {args.preset}")
+    record_context(sessions, out / "context.json")
     cache = out / "proposals.jsonl"
     stamp = {"_cache": 1, "model": args.model, "base_url": args.base_url, "traces": args.traces}
     renderer = None

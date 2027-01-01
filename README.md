@@ -44,32 +44,58 @@ also has the examples. Parquet input needs `pip install ".[parquet]"`.
 
 ## Quick start
 
-See a report card in seconds, with a stand-in candidate and no model:
+### 1. See a report card (no model needed)
 
 ```bash
-python examples/mock_candidate.py &
-graduate certify examples/traces.jsonl --base-url http://localhost:8000/v1 --model mock --out report/
+python examples/make_demo.py
+python examples/demo_candidate.py &
+graduate certify examples/demo_traces.jsonl --base-url http://localhost:8000/v1 --model demo --out report-demo/
 kill %1        # stop the stand-in
 ```
 
-Open `report/card.md`. Then point `--base-url` and `--model` at a real candidate, and pass your
-own traces:
+Open `report-demo/card.md`. The data is made up: one kind of call passes and one does not.
+
+### 2. Get your traces
+
+Use the logs of the model you trust today. Pick the line that matches where they are:
+
+| Your logs are in | Use |
+|---|---|
+| OpenAI chat format, one conversation per line | nothing to add (the default) |
+| LangSmith | `--preset langsmith` ([how to export](https://github.com/nstream-ai/graduate/blob/main/docs/guide.md#langsmith)) |
+| MLflow or Databricks | `--preset mlflow` |
+| OpenTelemetry: Langfuse, Phoenix, Datadog, Google ADK | `--preset otel-genai` |
+
+Each kind of call needs about 70 conversations before it can pass.
+
+### 3. Ask the cheaper model
 
 ```bash
 graduate certify traces.jsonl --base-url http://localhost:11434/v1 --model qwen3:0.6b --out report/
 ```
 
-`traces.jsonl` holds one conversation per line in the OpenAI chat format
-(`{"id": ..., "messages": [...], "tools": [...]}`, with the reference model's `tool_calls` and the
-tool results); `--preset` reads
-[other formats](https://github.com/nstream-ai/graduate/blob/main/docs/guide.md#trace-formats). `--model`
-must match the served name exactly. For a model on a laptop (memory, speed, Ollama), see
-[Run on a laptop](https://github.com/nstream-ai/graduate/blob/main/docs/laptop.md). The example file has 3
-conversations: enough to see the format, far too few to certify anything (a slice needs about 70
-conversations).
+`--base-url` is any OpenAI-compatible endpoint and `--model` is the name it serves (the example
+is Ollama, see [Run on a laptop](https://github.com/nstream-ai/graduate/blob/main/docs/laptop.md)). Add the
+`--preset` from step 2 if you need one. A stopped run continues when you run the same command
+again; use a new `--out` for each candidate.
 
-Rerun the same command to resume: the candidate's answers are cached in `report/`, and a run
-that stops leaves `card.md` saying so. Use a new `--out` for each candidate.
+### 4. Read the result
+
+Open `report/card.md`. A row marked `GRADUATED` is a kind of call the cheaper model can take
+over. Everything else stays on your current model. [Read the card](#read-the-card) explains each
+result.
+
+### 5. Check that it still holds
+
+A result covers traffic like the traces it came from. After you change a prompt or a tool, or
+every week or so, export new traces and run:
+
+```bash
+graduate check-context new_traces.jsonl --certified report/context.json
+```
+
+It lists what changed (system prompt, tools, skills, longer inputs). If it lists anything,
+certify again.
 
 ## Read the card
 
@@ -96,6 +122,7 @@ for every column.
 | `graduate certify` | Certify a candidate against your reference, per slice, from logged traces |
 | `graduate claim-b` | Certify by effect: score forked conversations where the candidate answered one turn |
 | `graduate compare` | Compare whole sessions: paired task success of reference and candidate |
+| `graduate check-context` | List what differs between new traces and the certified ones |
 
 `graduate <command> --help` lists every option with its default. To compare two candidates, run
 `certify` once per candidate on the same traces with the same options and compare the cards
