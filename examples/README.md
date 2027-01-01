@@ -28,3 +28,16 @@ the candidate's answers, so a rerun resumes and retries only the requests that f
 
 Add `--reference-base-url ... --reference-model ...` to re-ask your reference model on a sample of
 states and see where it disagrees with itself.
+
+## A demo where some slices certify
+
+Made-up data and a scripted candidate, to show both outcomes on one card. It says nothing about
+any real model.
+
+```bash
+python examples/make_demo.py
+python examples/demo_candidate.py &
+graduate certify examples/demo_traces.jsonl --base-url http://localhost:8000/v1 --model demo --out report-demo/
+cat report-demo/card.md
+kill %1
+```
