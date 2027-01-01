@@ -3,6 +3,14 @@
 All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `graduate check-context`: lists how newer traces differ from the certified ones (system
+  prompt, tools, skills, input length), or compares two runs of the same conversations.
+  `certify` writes `context.json` and warns when a rerun sees different context.
+- `--preset langsmith`: LangSmith run exports, grouped into conversations by thread.
+
 ## [0.2.3] - 2026-11-04
 
 ### Added

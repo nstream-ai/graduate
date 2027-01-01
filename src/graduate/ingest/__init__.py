@@ -1,14 +1,15 @@
 """Converters from agent-trace formats to trajectory schema v0.3."""
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
+from typing import Any
 
 from graduate.core import Session
 from graduate.ingest.catalog import CatalogReport, audit
 from graduate.ingest.converters.hermes import convert_sharegpt
 from graduate.ingest.converters.openai_chat import convert_messages
 from graduate.ingest.io import read_records, read_sessions, write_sessions
-from graduate.ingest.presets import PRESETS
+from graduate.ingest.presets import GROUPERS, PRESETS
 from graduate.ingest.repair import parse_arguments, strip_template_tokens, tool_call_from_text
 from graduate.ingest.validate import IngestReport, report
 
@@ -19,7 +20,12 @@ def ingest(
     """Convert every record of `path` with a named preset (see `PRESETS`)."""
     convert = PRESETS[preset]
     src = source or f"{preset}:{Path(path).name}"
-    for rec in read_records(path, limit):
+    records: Iterable[dict[str, Any]]
+    if preset in GROUPERS:  # the limit counts conversations, so group before cutting
+        records = GROUPERS[preset](read_records(path))[:limit]
+    else:
+        records = read_records(path, limit)
+    for rec in records:
         out = convert(rec, src)
         yield from out if isinstance(out, list) else [out]
 
